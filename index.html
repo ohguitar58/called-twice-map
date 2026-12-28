@@ -37,6 +37,12 @@ html,body{height:100%;margin:0;font-family:'Noto Sans KR','Noto Sans',-apple-sys
 .lb span{display:block;font-size:13px;font-weight:600;color:#333}
 @media (max-width:650px){.lb{font-size:13px;padding:1px 4px}.lb span{font-size:11px}#legend{font-size:15px}#zoom button{font-size:13px;min-height:34px;padding:3px 7px}#legend .head{min-height:26px;line-height:26px}}
 body.popup-open #labels{display:none}
+body.tiny .lb{font-size:10.5px;line-height:1.12;padding:0 2px;border-radius:3px}body.tiny .lb span{font-size:9px}
+body.tiny .ol-zoom{display:none}
+body.tiny #zoom{left:4px;bottom:4px;gap:3px}body.tiny #zoom button{font-size:11px;min-height:24px;padding:1px 5px}
+body.tiny #legend{right:4px;bottom:28px;font-size:11px;padding:1px 6px;max-height:80%}body.tiny #legend .head{min-height:20px;line-height:20px}body.tiny #legend .li{min-height:22px}body.tiny #legend .note{font-size:11px}
+body.tiny .ol-attribution{bottom:2px;right:2px}
+body.tiny #popup{width:calc(100vw - 12px)}body.tiny #pc{font-size:13px;max-height:calc(100vh - 34px)}body.tiny #pc h2{font-size:15px}body.tiny #pc a{font-size:14px}
 body.framed #top{display:none}
 body.popup-open #legend,body.popup-open #zoom{display:none}
 </style>
@@ -70,7 +76,7 @@ var region=new ol.source.Vector();
 if(CFG.region){region.addFeature(new ol.Feature(new ol.geom.Polygon([CFG.region.map(function(c){return xy(c[0],c[1])})])))}
 var regionLayer=new ol.layer.Vector({source:region,style:new ol.style.Style({fill:new ol.style.Fill({color:'rgba(181,52,27,.14)'}),stroke:new ol.style.Stroke({color:'#b5341b',width:2,lineDash:[8,7]})})});
 var points=new ol.layer.Vector({source:src,style:function(f,res){
- var p=f.get('p'),small=res>600,r=small?5:(p.kind==='proposed'?12:(p.kind==='goal'?12:10)),left=p.side==='left';
+ var p=f.get('p'),small=res>600,r=small?(document.body.classList.contains('tiny')?3.5:5):(document.body.classList.contains('tiny')?6:(p.kind==='proposed'?12:(p.kind==='goal'?12:10))),left=p.side==='left';
  var img=p.kind==='region'?undefined:new ol.style.Circle({radius:r,fill:new ol.style.Fill({color:p.kind==='proposed'?'#fff':p.kind==='goal'?'#d99a00':'#b5341b'}),stroke:new ol.style.Stroke({color:p.kind==='proposed'?'#b5341b':'#fff',width:p.kind==='proposed'?(small?2:3):(small?1:2),lineDash:p.kind==='proposed'&&!small?[5,4]:undefined})});
  return new ol.style.Style({image:img});
 }});
@@ -78,9 +84,10 @@ var map=new ol.Map({target:'map',layers:[base,regionLayer,points],view:new ol.Vi
 function fit(ids){
  var e=ol.extent.createEmpty();
  src.getFeatures().forEach(function(f){if(!ids||ids.indexOf(f.get('p').id)>=0)ol.extent.extend(e,f.getGeometry().getExtent())});
- var n=narrow(),top=framed?0:70;
+ var n=narrow(),top=framed?0:70,tiny=map.getSize()[1]<300;
+ document.body.classList.toggle('tiny',tiny);
  current=ids||null;
- map.getView().fit(e,{padding:n?[top+90,45,100,45]:[top+75,110,55,110],maxZoom:10,size:map.getSize()});
+ map.getView().fit(e,{padding:tiny?[24,62,42,62]:n?[top+90,45,100,45]:[top+75,110,55,110],maxZoom:10,size:map.getSize()});
  setTimeout(layout,0);
 }
 document.getElementById('all').onclick=function(){close();fit()};
@@ -121,21 +128,22 @@ function layout(){
  var svg=document.createElementNS(NS,'svg');box.appendChild(svg);
  var fixed=[];
  ['#zoom button','#legend','.ol-zoom','.ol-attribution','#title'].forEach(function(q){document.querySelectorAll(q).forEach(function(el){var r=el.getBoundingClientRect();if(r.width&&r.height)fixed.push({x:r.left,y:r.top,w:r.width,h:r.height})})});
- var items=[],dots=[];
+ var items=[],dots=[],tiny=document.body.classList.contains('tiny');
+ if(framed)fixed.push({x:W-46,y:8,w:40,h:40});
  src.getFeatures().forEach(function(f){
   var p=f.get('p'),px=map.getPixelFromCoordinate(f.getGeometry().getCoordinates());
   if(!px||px[0]<0||px[1]<0||px[0]>W||px[1]>H)return;
   var d=document.createElement('div');d.className='lb';
   var en=esc(p.en),pr=p.kind==='proposed'?'(proposed)':'';
-  d.innerHTML=esc(p.ko)+'<span>'+en+(pr?(narrow()?'<br>':' ')+pr:'')+'</span>';
+  d.innerHTML=tiny?esc(p.ko)+(pr?'(추정)':'')+'<span>'+en.replace('Valley of ','').replace('Plains of ','').replace('Mount ','Mt. ')+(pr?' (prop.)':'')+'</span>':esc(p.ko)+'<span>'+en+(pr?(narrow()?'<br>':' ')+pr:'')+'</span>';
   d.onclick=function(){open(f)};box.appendChild(d);
   var o={el:d,x:px[0],y:px[1],w:d.offsetWidth,h:d.offsetHeight};items.push(o);
-  var q=map.getView().getResolution()>600?6:13;if(p.kind!=='region')dots.push({x:o.x-q,y:o.y-q,w:2*q,h:2*q,o:o});
+  var q=map.getView().getResolution()>600?(tiny?4:6):(tiny?8:13);if(p.kind!=='region')dots.push({x:o.x-q,y:o.y-q,w:2*q,h:2*q,o:o});
  });
  items.forEach(function(a){a.crowd=items.filter(function(b){return Math.hypot(a.x-b.x,a.y-b.y)<110}).length});
  items.forEach(function(a){
   a.c=[];
-  for(var g=(map.getView().getResolution()>600?17:19);g<=190;g+=9)for(var k=0;k<24;k++){
+  for(var g=(tiny?7:(map.getView().getResolution()>600?17:19));g<=190;g+=(tiny?6:9))for(var k=0;k<24;k++){
    var t=k*Math.PI/12,cs=Math.cos(t),sn=Math.sin(t);
    var cx=a.x+cs*(g+a.w/2),cy=a.y+sn*(g+a.h/2),r={x:cx-a.w/2,y:cy-a.h/2,w:a.w,h:a.h};
    if(r.x<3||r.y<3||r.x+r.w>W-3||r.y+r.h>H-3)continue;
